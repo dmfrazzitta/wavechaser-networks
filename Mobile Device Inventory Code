@@ -1,0 +1,559 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  Search, Plus, Download, Edit2, Trash2, ShieldAlert, 
+  RefreshCw, Smartphone, Users, AlertTriangle, CheckCircle2,
+  X, Filter
+} from 'lucide-react';
+
+// --- TYPES ---
+interface Device {
+  id: string;
+  name: string;
+  serialNumber: string;
+  assignedUser: string;
+  carrier: 'AT&T' | 'Verizon' | 'T-Mobile' | 'Other';
+  purchaseDate: string;
+  warrantyExpiration: string;
+  upgradeDate: string;
+}
+
+// --- INITIAL MOCK DATA ---
+const INITIAL_DEVICES: Device[] = [
+  {
+    id: '1',
+    name: 'iPhone 15 Pro',
+    serialNumber: 'F2LX8900P1',
+    assignedUser: 'Sarah Connor',
+    carrier: 'Verizon',
+    purchaseDate: '2023-09-22',
+    warrantyExpiration: '2026-08-15', // Expiring soon (< 30 days relative to today)
+    upgradeDate: '2025-09-22', // Eligible for upgrade
+  },
+  {
+    id: '2',
+    name: 'Samsung Galaxy S24 Ultra',
+    serialNumber: 'R58M300XYZ',
+    assignedUser: 'John Doe',
+    carrier: 'AT&T',
+    purchaseDate: '2024-02-10',
+    warrantyExpiration: '2027-02-10',
+    upgradeDate: '2026-11-01',
+  },
+  {
+    id: '3',
+    name: 'Google Pixel 8',
+    serialNumber: 'PX8-9921-A',
+    assignedUser: 'Alice Smith',
+    carrier: 'T-Mobile',
+    purchaseDate: '2023-11-05',
+    warrantyExpiration: '2025-11-05',
+    upgradeDate: '2026-05-01', // Eligible for upgrade
+  },
+  {
+    id: '4',
+    name: 'iPad Pro 12.9"',
+    serialNumber: 'DMPV9012QQ',
+    assignedUser: 'Design Team',
+    carrier: 'Verizon',
+    purchaseDate: '2022-06-15',
+    warrantyExpiration: '2026-07-30', // Expiring soon (< 30 days relative to today)
+    upgradeDate: '2024-06-15', // Eligible for upgrade
+  },
+];
+
+export default function DeviceInventoryDashboard() {
+  // --- STATE ---
+  const [devices, setDevices] = useState<Device[]>(INITIAL_DEVICES);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCarrier, setSelectedCarrier] = useState<string>('All');
+  const [selectedStatus, setSelectedStatus] = useState<string>('All');
+  
+  // Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingDevice, setEditingDevice] = useState<Device | null>(null);
+
+  // Form State
+  const [formData, setFormData] = useState<Omit<Device, 'id'>>({
+    name: '',
+    serialNumber: '',
+    assignedUser: '',
+    carrier: 'AT&T',
+    purchaseDate: '',
+    warrantyExpiration: '',
+    upgradeDate: '',
+  });
+
+  // --- HELPER CALCULATIONS ---
+  const today = new Date('2026-07-21'); // Current reference date
+
+  const isUpgradeEligible = (upgradeDateStr: string) => {
+    if (!upgradeDateStr) return false;
+    const upgradeDate = new Date(upgradeDateStr);
+    return upgradeDate <= today;
+  };
+
+  const isWarrantyExpiringSoon = (warrantyDateStr: string) => {
+    if (!warrantyDateStr) return false;
+    const warrantyDate = new Date(warrantyDateStr);
+    const thirtyDaysFromNow = new Date(today);
+    thirtyDaysFromNow.setDate(today.getDate() + 30);
+    
+    return warrantyDate >= today && warrantyDate <= thirtyDaysFromNow;
+  };
+
+  // --- FILTERED DATA ---
+  const filteredDevices = useMemo(() => {
+    return devices.filter((device) => {
+      // Text Search Filter
+      const matchesSearch =
+        device.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        device.assignedUser.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        device.serialNumber.toLowerCase().includes(searchTerm.toLowerCase());
+
+      // Carrier Filter
+      const matchesCarrier =
+        selectedCarrier === 'All' || device.carrier === selectedCarrier;
+
+      // Status Filter
+      let matchesStatus = true;
+      if (selectedStatus === 'Needs Upgrade') {
+        matchesStatus = isUpgradeEligible(device.upgradeDate);
+      } else if (selectedStatus === 'Warranty Expiring Soon') {
+        matchesStatus = isWarrantyExpiringSoon(device.warrantyExpiration);
+      } else if (selectedStatus === 'Active') {
+        matchesStatus =
+          !isUpgradeEligible(device.upgradeDate) &&
+          !isWarrantyExpiringSoon(device.warrantyExpiration);
+      }
+
+      return matchesSearch && matchesCarrier && matchesStatus;
+    });
+  }, [devices, searchTerm, selectedCarrier, selectedStatus]);
+
+  // --- METRICS / INSIGHTS ---
+  const metrics = useMemo(() => {
+    const total = devices.length;
+    const upgradeEligibleCount = devices.filter((d) => isUpgradeEligible(d.upgradeDate)).length;
+    const warrantyExpiringCount = devices.filter((d) => isWarrantyExpiringSoon(d.warrantyExpiration)).length;
+
+    const carrierCounts = devices.reduce((acc, curr) => {
+      acc[curr.carrier] = (acc[curr.carrier] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+
+    return { total, upgradeEligibleCount, warrantyExpiringCount, carrierCounts };
+  }, [devices]);
+
+  // --- HANDLERS ---
+  const handleOpenModal = (device?: Device) => {
+    if (device) {
+      setEditingDevice(device);
+      setFormData({
+        name: device.name,
+        serialNumber: device.serialNumber,
+        assignedUser: device.assignedUser,
+        carrier: device.carrier,
+        purchaseDate: device.purchaseDate,
+        warrantyExpiration: device.warrantyExpiration,
+        upgradeDate: device.upgradeDate,
+      });
+    } else {
+      setEditingDevice(null);
+      setFormData({
+        name: '',
+        serialNumber: '',
+        assignedUser: '',
+        carrier: 'AT&T',
+        purchaseDate: '',
+        warrantyExpiration: '',
+        upgradeDate: '',
+      });
+    }
+    setIsModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setEditingDevice(null);
+  };
+
+  const handleSaveDevice = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingDevice) {
+      // Update existing
+      setDevices((prev) =>
+        prev.map((d) => (d.id === editingDevice.id ? { ...formData, id: editingDevice.id } : d))
+      );
+    } else {
+      // Add new
+      const newDevice: Device = {
+        ...formData,
+        id: Date.now().toString(),
+      };
+      setDevices((prev) => [...prev, newDevice]);
+    }
+    handleCloseModal();
+  };
+
+  const handleDeleteDevice = (id: string) => {
+    if (confirm('Are you sure you want to delete this device?')) {
+      setDevices((prev) => prev.filter((d) => d.id !== id));
+    }
+  };
+
+  const handleExportCSV = () => {
+    const headers = ['Device Name,Serial Number,Assigned User,Carrier,Purchase Date,Warranty Expiration,Upgrade Date'];
+    const rows = filteredDevices.map((d) =>
+      `"${d.name}","${d.serialNumber}","${d.assignedUser}","${d.carrier}","${d.purchaseDate}","${d.warrantyExpiration}","${d.upgradeDate}"`
+    );
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `mobile_devices_export_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 p-6 md:p-10 font-sans">
+      <div className="max-w-7xl mx-auto space-y-8">
+        
+        {/* HEADER */}
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">Mobile Device Inventory</h1>
+            <p className="text-slate-500 text-sm mt-1">Track upgrades, carriers, warranties, and device assignments.</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleExportCSV}
+              className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg font-medium text-sm transition shadow-sm"
+            >
+              <Download className="w-4 h-4 text-slate-500" />
+              Export CSV
+            </button>
+            <button
+              onClick={() => handleOpenModal()}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg font-medium text-sm transition shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Add Device
+            </button>
+          </div>
+        </div>
+
+        {/* METRICS & INSIGHTS CARDS */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Devices</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{metrics.total}</p>
+            </div>
+            <div className="bg-blue-50 p-3 rounded-lg">
+              <Smartphone className="w-6 h-6 text-blue-600" />
+            </div>
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Upgrade Eligible</p>
+              <p className="text-2xl font-bold text-emerald-600 mt-1">{metrics.upgradeEligibleCount}</p>
+            </div>
+            <div className="bg-emerald-50 p-3 rounded-lg">
+              <RefreshCw className="w-6 h-6 text-emerald-600" />
+            </div>
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Warranty Expiring Soon</p>
+              <p className="text-2xl font-bold text-amber-600 mt-1">{metrics.warrantyExpiringCount}</p>
+            </div>
+            <div className="bg-amber-50 p-3 rounded-lg">
+              <ShieldAlert className="w-6 h-6 text-amber-600" />
+            </div>
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Carrier Breakdown</p>
+            <div className="flex items-center gap-2 flex-wrap text-xs">
+              {Object.entries(metrics.carrierCounts).map(([carrier, count]) => (
+                <span key={carrier} className="bg-slate-100 text-slate-700 px-2 py-1 rounded-md font-medium">
+                  {carrier}: <strong className="text-slate-900">{count}</strong>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* SEARCH AND FILTER CONTROLS */}
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
+          <div className="relative w-full md:w-96">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search by name, user, or serial..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-3 w-full md:w-auto">
+            <div className="flex items-center gap-2 text-sm text-slate-500">
+              <Filter className="w-4 h-4" />
+              <span>Filters:</span>
+            </div>
+            {/* Carrier Filter */}
+            <select
+              value={selectedCarrier}
+              onChange={(e) => setSelectedCarrier(e.target.value)}
+              className="bg-white border border-slate-300 text-slate-700 text-sm rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="All">All Carriers</option>
+              <option value="AT&T">AT&T</option>
+              <option value="Verizon">Verizon</option>
+              <option value="T-Mobile">T-Mobile</option>
+              <option value="Other">Other</option>
+            </select>
+
+            {/* Status Filter */}
+            <select
+              value={selectedStatus}
+              onChange={(e) => setSelectedStatus(e.target.value)}
+              className="bg-white border border-slate-300 text-slate-700 text-sm rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="All">All Statuses</option>
+              <option value="Active">Active</option>
+              <option value="Needs Upgrade">Needs Upgrade</option>
+              <option value="Warranty Expiring Soon">Warranty Expiring Soon</option>
+            </select>
+          </div>
+        </div>
+
+        {/* DEVICE TABLE */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-slate-600">
+              <thead className="bg-slate-50 text-slate-700 border-b border-slate-200 uppercase text-[11px] tracking-wider">
+                <tr>
+                  <th className="py-3.5 px-4 font-semibold">Device</th>
+                  <th className="py-3.5 px-4 font-semibold">Assigned User</th>
+                  <th className="py-3.5 px-4 font-semibold">Carrier</th>
+                  <th className="py-3.5 px-4 font-semibold">Warranty Expiration</th>
+                  <th className="py-3.5 px-4 font-semibold">Status</th>
+                  <th className="py-3.5 px-4 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {filteredDevices.length > 0 ? (
+                  filteredDevices.map((device) => {
+                    const eligible = isUpgradeEligible(device.upgradeDate);
+                    const expiring = isWarrantyExpiringSoon(device.warrantyExpiration);
+
+                    return (
+                      <tr key={device.id} className="hover:bg-slate-50/80 transition">
+                        {/* Device Info */}
+                        <td className="py-4 px-4">
+                          <div className="font-medium text-slate-900">{device.name}</div>
+                          <div className="text-xs text-slate-400 font-mono">S/N: {device.serialNumber}</div>
+                        </td>
+
+                        {/* Assigned User */}
+                        <td className="py-4 px-4 text-slate-700">
+                          <div className="flex items-center gap-2">
+                            <Users className="w-3.5 h-3.5 text-slate-400" />
+                            {device.assignedUser}
+                          </div>
+                        </td>
+
+                        {/* Carrier */}
+                        <td className="py-4 px-4 font-medium text-slate-700">{device.carrier}</td>
+
+                        {/* Warranty Expiry */}
+                        <td className="py-4 px-4 text-slate-600">{device.warrantyExpiration}</td>
+
+                        {/* Smart Status Badges */}
+                        <td className="py-4 px-4">
+                          <div className="flex flex-wrap gap-1.5">
+                            {eligible && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+                                <RefreshCw className="w-3 h-3" /> Upgrade Eligible
+                              </span>
+                            )}
+                            {expiring && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                                <AlertTriangle className="w-3 h-3" /> Warranty Expiring
+                              </span>
+                            )}
+                            {!eligible && !expiring && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                                <CheckCircle2 className="w-3 h-3 text-slate-400" /> Active
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Action Buttons */}
+                        <td className="py-4 px-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => handleOpenModal(device)}
+                              className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded-md transition"
+                              title="Edit"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteDevice(device.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-md transition"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      No devices match your search criteria.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* MODAL / SLIDE-OVER FORM */}
+        {isModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95">
+              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {editingDevice ? 'Edit Device' : 'Add New Device'}
+                </h2>
+                <button
+                  onClick={handleCloseModal}
+                  className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveDevice} className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Device Name</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. iPhone 15 Pro"
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Serial Number</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. SN-889012"
+                      value={formData.serialNumber}
+                      onChange={(e) => setFormData({ ...formData, serialNumber: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Carrier</label>
+                    <select
+                      value={formData.carrier}
+                      onChange={(e) => setFormData({ ...formData, carrier: e.target.value as any })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    >
+                      <option value="AT&T">AT&T</option>
+                      <option value="Verizon">Verizon</option>
+                      <option value="T-Mobile">T-Mobile</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Assigned User / Dept</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Jane Doe or Sales Team"
+                      value={formData.assignedUser}
+                      onChange={(e) => setFormData({ ...formData, assignedUser: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Purchase Date</label>
+                    <input
+                      type="date"
+                      required
+                      value={formData.purchaseDate}
+                      onChange={(e) => setFormData({ ...formData, purchaseDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Warranty Expiration</label>
+                    <input
+                      type="date"
+                      required
+                      value={formData.warrantyExpiration}
+                      onChange={(e) => setFormData({ ...formData, warrantyExpiration: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Upgrade Eligible Date</label>
+                    <input
+                      type="date"
+                      required
+                      value={formData.upgradeDate}
+                      onChange={(e) => setFormData({ ...formData, upgradeDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 mt-6">
+                  <button
+                    type="button"
+                    onClick={handleCloseModal}
+                    className="px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition"
+                  >
+                    {editingDevice ? 'Save Changes' : 'Add Device'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
